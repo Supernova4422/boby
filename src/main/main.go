@@ -2,9 +2,6 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/gob"
 	"io"
 	"log"
 	"os"
@@ -108,48 +105,7 @@ func resolveDiscordConfigPath(folder string) string {
 }
 
 // loadGobStorage loads a file used for storage.
-// If the file doesn't exist, a file is created and used.
+// If the file doesn't exist, a file is created atomically and used.
 func loadGobStorage(filepath string) (storage.Storage, error) {
-	_, err := os.Stat(filepath)
-	if os.IsNotExist(err) {
-		example := storage.GobStorage{
-			TempStorage: storage.GetTempStorage(),
-		}
-		var buffer bytes.Buffer
-		enc := gob.NewEncoder(&buffer)
-
-		if err := enc.Encode(example); err != nil {
-			return nil, err
-		}
-
-		file, err := os.Create(filepath)
-		if err != nil {
-			return nil, err
-		}
-
-		example.SetWriter(file)
-		writer := bufio.NewWriter(file)
-		err = example.SaveToFile()
-		if err != nil {
-			return nil, err
-		}
-
-		_, err = writer.WriteString(buffer.String())
-		if err != nil || writer.Flush() != nil {
-			return nil, err
-		}
-	}
-
-	fileBuffer, err := os.OpenFile(filepath, os.O_RDWR, 0755)
-	if err != nil {
-		return nil, err
-	}
-
-	_GobStorage, err := storage.LoadFromBuffer(fileBuffer)
-	if err != nil {
-		return nil, err
-	}
-
-	var GobStorage storage.Storage = &_GobStorage
-	return GobStorage, nil
+	return storage.LoadFromFile(filepath)
 }
