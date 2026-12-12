@@ -3,6 +3,7 @@ package discordservice
 import (
 	"testing"
 
+	"github.com/BKrajancic/boby/m/v2/src/service"
 	"github.com/BKrajancic/boby/m/v2/src/storage"
 	"github.com/bwmarrin/discordgo"
 )
@@ -93,5 +94,41 @@ func TestIsAdminHandlesNilGuildAndCachedState(t *testing.T) {
 	}
 	if !d.isAdmin(sess, "user2", "guild1", []string{"adminRole"}) {
 		t.Fatalf("expected member with ManageGuild role to be admin")
+	}
+}
+
+func TestIsAdminMatchesRawAndLegacyMentionFormats(t *testing.T) {
+	ts := storage.GetTempStorage()
+	var st storage.Storage = &ts
+	d := &DiscordSubject{storage: &st}
+	guild := service.Guild{ServiceID: ServiceID, GuildID: "g1"}
+
+	if err := st.SetAdmin(guild, "111"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAdmin(guild, "<@!222>"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAdmin(guild, "roleRaw"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAdmin(guild, "<@&roleLegacy>"); err != nil {
+		t.Fatal(err)
+	}
+
+	if !d.isAdmin(nil, "111", "g1", nil) {
+		t.Fatalf("expected raw stored user ID to match isAdmin")
+	}
+	if !d.isAdmin(nil, "222", "g1", nil) {
+		t.Fatalf("expected legacy mention stored user ID to match isAdmin")
+	}
+	if !d.isAdmin(nil, "999", "g1", []string{"roleRaw"}) {
+		t.Fatalf("expected raw stored role ID to match isAdmin")
+	}
+	if !d.isAdmin(nil, "999", "g1", []string{"roleLegacy"}) {
+		t.Fatalf("expected legacy mention stored role ID to match isAdmin")
+	}
+	if d.isAdmin(nil, "999", "g1", []string{"otherRole"}) {
+		t.Fatalf("expected non-admin user/role to return false")
 	}
 }
