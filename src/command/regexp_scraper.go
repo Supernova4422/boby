@@ -81,9 +81,11 @@ func scraper(urlTemplate string, webpageCapture *regexp.Regexp, titleTemplate st
 		if len(msg) == 0 || len(msg) < substitutions {
 			return sink(sender, service.Message{Description: "An error when building the url."})
 		}
-		for _, capture := range msg {
-			urlPage = fmt.Sprintf(urlPage, url.PathEscape(capture.(string)))
+		escaped := make([]interface{}, substitutions)
+		for i := 0; i < substitutions; i++ {
+			escaped[i] = url.PathEscape(fmt.Sprint(msg[i]))
 		}
+		urlPage = fmt.Sprintf(urlPage, escaped...)
 	}
 
 	_, htmlReader, err := htmlGetter(urlPage)
