@@ -422,8 +422,9 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 		ServiceID: d.ID(),
 		GuildID:   guildID,
 	}
-	userID := fmt.Sprintf("<@!%s>", authorID)
-	if (*d.storage).IsAdmin(guild, userID) {
+	if (*d.storage).IsAdmin(guild, authorID) ||
+		(*d.storage).IsAdmin(guild, fmt.Sprintf("<@!%s>", authorID)) ||
+		(*d.storage).IsAdmin(guild, fmt.Sprintf("<@%s>", authorID)) {
 		return true
 	}
 
@@ -448,8 +449,7 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 			}
 		}
 
-		updatedRole := fmt.Sprintf("<@&%s>", role)
-		if (*d.storage).IsAdmin(guild, updatedRole) {
+		if (*d.storage).IsAdmin(guild, role) || (*d.storage).IsAdmin(guild, fmt.Sprintf("<@&%s>", role)) {
 			return true
 		}
 	}
