@@ -51,12 +51,6 @@ func main() {
 		log.Panicf("An error occurred when loading discord: %s", err)
 	}
 
-	err = discord.UpdateGameStatus(0, "Bot is reloading...")
-	if err != nil {
-		log.Println("Unable to set the game status", err)
-	}
-
-	defer discordSubject.Close() // Cleanly close down the Discord session.
 	discordSubject.SetStorage(&storage)
 
 	for i := range commands {
@@ -67,6 +61,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Unable to load DiscordSubject, exiting. Err: %s", err)
 	}
+	defer discordSubject.Close() // Cleanly close down the Discord session.
 
 	discordSubject.UnloadUselessCommands()
 
