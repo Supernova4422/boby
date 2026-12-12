@@ -402,6 +402,7 @@ func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
 			input, err := service.ParseInput(parsers, inputSplit[1:], parameters)
 			if err != nil {
 				d.handleMessageError(m, "error when parsing input", err)
+				continue
 			}
 
 			err = d.observers[j].Exec(conversation, user, input, d.storage, sink)
@@ -533,11 +534,9 @@ func (d *DiscordSubject) handleError(username string, fullMessage string, event 
 	log.Println(report)
 
 	for _, channelID := range d.channelIDsToReportErrorsTo {
-		_, err := d.discord.ChannelMessageSend(channelID, report)
-		if err != nil {
-			log.Printf("Error when reporting error to channel %s: %s", channelID, report)
+		_, sendErr := d.discord.ChannelMessageSend(channelID, report)
+		if sendErr != nil {
+			log.Printf("Error when reporting error to channel %s: %v", channelID, sendErr)
 		}
 	}
-
-	log.Fatal(report)
 }
