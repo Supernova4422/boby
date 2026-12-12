@@ -72,15 +72,13 @@ func (s SelectorCapture) selectorCaptureToString(doc goquery.Document) (string, 
 	// if maxLength == 0 {
 	// 	return "", fmt.Errorf("There was an error retrieving information from the webpage.")
 	// }
-	maxLength--
-
 	index := 0
-	if maxLength > 0 {
+	if maxLength > 1 {
 		switch s.HandleMultiple {
 		case "Random":
 			index = int(rand.Int63n(maxLength))
 		case "Last":
-			index = int(maxLength)
+			index = int(maxLength - 1)
 		}
 	}
 
@@ -152,8 +150,12 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	fields := make([]service.MessageField, 0)
 	msgURL := g.URL
 
-	for _, word := range msg {
-		msgURL = fmt.Sprintf(msgURL, url.PathEscape(word.(string)))
+	if len(msg) > 0 {
+		escaped := make([]interface{}, len(msg))
+		for i, word := range msg {
+			escaped[i] = url.PathEscape(fmt.Sprint(word))
+		}
+		msgURL = fmt.Sprintf(msgURL, escaped...)
 	}
 
 	redirect, htmlReader, err := htmlGetter(msgURL)
@@ -185,7 +187,7 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	if doc.Text() == "" {
 		captures := []string{}
 		for _, item := range msg {
-			captures = append(captures, item.(string))
+			captures = append(captures, fmt.Sprint(item))
 		}
 
 		return sink(
@@ -201,14 +203,15 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	title, err1 := g.TitleSelector.selectorCaptureToString(*doc)
 	value, err2 := g.ReplySelector.selectorCaptureToString(*doc)
 	if err1 == nil && err2 == nil && title != "" && value != "" {
+		fieldURL := redirect + g.URLSuffix
 		if g.HideURL {
-			redirect = ""
+			fieldURL = ""
 		}
 
 		fields = append(fields, service.MessageField{
 			Field: title,
 			Value: value,
-			URL:   redirect + g.URLSuffix,
+			URL:   fieldURL,
 		})
 	}
 

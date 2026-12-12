@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,6 +81,23 @@ type JSONCapture struct {
 	URLSelector string
 }
 
+func jsonValueToString(val interface{}) (string, bool) {
+	switch v := val.(type) {
+	case nil:
+		return "", false
+	case string:
+		return v, v != ""
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64), true
+	case int:
+		return strconv.Itoa(v), true
+	case bool:
+		return strconv.FormatBool(v), true
+	default:
+		return "", false
+	}
+}
+
 // MessageField uses a dict (which is a usually a reading of a JSON file), to create a MessageField.
 // Returns an error if %s is present in either the title or description even after replacements are made.
 func (j JSONCapture) MessageField(dict map[string]interface{}) (field service.MessageField, err error) {
@@ -93,17 +111,18 @@ func (j JSONCapture) MessageField(dict map[string]interface{}) (field service.Me
 		title = j.Title.ErrorMsg
 	}
 
-	url := ""
-
-	if val, ok := dict[j.URLSelector]; ok && val != "" {
-		url = val.(string)
+	urlStr := ""
+	if val, ok := dict[j.URLSelector]; ok {
+		if s, ok := jsonValueToString(val); ok {
+			urlStr = s
+		}
 	}
 
 	// TODO: Temporary work around for interpreting "'", a better solution is needed.
 	field = service.MessageField{
 		Field:  strings.ReplaceAll(title, "&#39;", "'"),
 		Value:  strings.ReplaceAll(body, "&#39;", "'"),
-		URL:    url,
+		URL:    urlStr,
 		Inline: true,
 	}
 
@@ -125,9 +144,13 @@ func (f FieldCapture) ToStringWithMap(dict map[string]interface{}) (out string, 
 
 	replacements := 0
 	for _, selector := range f.Selectors {
-		if val, ok := dict[selector]; ok && val != "" {
-			out += fmt.Sprintf(split[replacements], val.(string))
-			replacements++
+		if val, ok := dict[selector]; ok {
+			if strVal, ok := jsonValueToString(val); ok {
+				out += fmt.Sprintf(split[replacements], strVal)
+				replacements++
+			} else {
+				break
+			}
 		} else {
 			break
 		}
@@ -194,30 +217,49 @@ func (j JSONGetterConfig) jsonGetterFunc(sender service.Conversation, user servi
 			if i == replacements {
 				break
 			}
-			msgURL = strings.Replace(msgURL, "%s", url.PathEscape(word.(string)), 1)
+			msgURL = strings.Replace(msgURL, "%s", url.PathEscape(fmt.Sprint(word)), 1)
 		}
 
 		output := []string{}
 		for _, item := range msg {
-			output = append(output, item.(string))
+			output = append(output, fmt.Sprint(item))
 		}
 
 		msgURL += j.Token.MakeToken(strings.Join(output, ""))
 	}
 
-	if jsonReader, err := jsonGetter(msgURL); err == nil {
-		defer func() { _ = jsonReader.Close() }()
-		if buf, err := io.ReadAll(jsonReader); err == nil {
-			dict := make(map[string]interface{})
-			if err := json.Unmarshal(buf, &dict); err == nil {
-				for _, msg := range j.MessagesFromJSON(dict) {
-					err := sink(sender, msg)
-					if err != nil {
-						return err
-					}
-					time.Sleep(time.Duration(j.Delay) * time.Second)
-				}
-			}
+	jsonReader, err := jsonGetter(msgURL)
+	if err != nil {
+		return sink(sender, service.Message{
+			Title:       "Error",
+			Description: "An error occurred retrieving the data.",
+		})
+	}
+	defer func() { _ = jsonReader.Close() }()
+
+	buf, err := io.ReadAll(jsonReader)
+	if err != nil {
+		return sink(sender, service.Message{
+			Title:       "Error",
+			Description: "An error occurred reading the response.",
+		})
+	}
+
+	dict := make(map[string]interface{})
+	if err := json.Unmarshal(buf, &dict); err != nil {
+		return sink(sender, service.Message{
+			Title:       "Error",
+			Description: "An error occurred parsing the response.",
+		})
+	}
+
+	msgs := j.MessagesFromJSON(dict)
+	for i, m := range msgs {
+		if err := sink(sender, m); err != nil {
+			return err
+		}
+		if j.Delay > 0 && i < len(msgs)-1 {
+			time.Sleep(time.Duration(j.Delay) * time.Second)
 		}
 	}
 	return nil
@@ -238,7 +280,15 @@ type TokenMaker struct {
 func (t TokenMaker) MakeToken(input string) (out string) {
 	if t.Type == "MD5" {
 		fullString := []byte(t.Prefix + input + t.Postfix)
-		return fmt.Sprintf("%x", md5.Sum(fullString))[:t.Size] + t.Suffix
+		hexSum := fmt.Sprintf("%x", md5.Sum(fullString))
+		size := t.Size
+		if size < 0 {
+			size = 0
+		}
+		if size > len(hexSum) {
+			size = len(hexSum)
+		}
+		return hexSum[:size] + t.Suffix
 	}
 	return t.Suffix
 }

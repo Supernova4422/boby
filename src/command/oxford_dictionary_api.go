@@ -7,10 +7,15 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/BKrajancic/boby/m/v2/src/service"
 	"github.com/BKrajancic/boby/m/v2/src/storage"
 )
+
+var oxfordHTTPClient = &http.Client{
+	Timeout: 15 * time.Second,
+}
 
 // OxfordDictionaryConfig can be turned into a scraper that uses GoQuery.
 type OxfordDictionaryConfig struct {
@@ -48,8 +53,16 @@ func (o *OxfordDictionaryConfig) Command() (Command, Command, error) {
 	appKey := o.AppKey
 
 	curry := func(sender service.Conversation, user service.User, msg []interface{}, storage *storage.Storage, sink func(service.Conversation, service.Message) error) error {
-		url := fmt.Sprintf("https://od-api.oxforddictionaries.com/api/v2/translations/%s/%s/%s?strictMatch=false", sourceLang, targetLang, url.PathEscape(msg[0].(string)))
-		req, err := http.NewRequest("GET", url, nil)
+		if len(msg) == 0 {
+			return sink(sender, service.Message{Title: "Please provide a word to translate"})
+		}
+		word, ok := msg[0].(string)
+		if !ok {
+			return sink(sender, service.Message{Title: "Invalid word input"})
+		}
+
+		reqURL := fmt.Sprintf("https://od-api.oxforddictionaries.com/api/v2/translations/%s/%s/%s?strictMatch=false", sourceLang, targetLang, url.PathEscape(word))
+		req, err := http.NewRequest("GET", reqURL, nil)
 		if err != nil {
 			log.Printf("Oxford API error 1: %s", err)
 			return sink(
@@ -62,8 +75,7 @@ func (o *OxfordDictionaryConfig) Command() (Command, Command, error) {
 
 		req.Header.Set("app_id", appID)
 		req.Header.Set("app_key", appKey)
-		client := &http.Client{}
-		resp, err := client.Do(req)
+		resp, err := oxfordHTTPClient.Do(req)
 		if err != nil {
 			log.Printf("Oxford API error 2: %s", err)
 			return sink(
@@ -72,6 +84,18 @@ func (o *OxfordDictionaryConfig) Command() (Command, Command, error) {
 					Title: "An error occured processing your request",
 				},
 			)
+		}
+		defer func() { _ = resp.Body.Close() }()
+
+		if resp.StatusCode == http.StatusNotFound {
+			return sink(sender, service.Message{
+				Title:       "Unable to find word",
+				Description: "Please check the spelling, and try again.",
+				URL:         "https://languages.oup.com/",
+			})
+		}
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			return fmt.Errorf("oxford API returned status %d", resp.StatusCode)
 		}
 
 		buf, err := io.ReadAll(resp.Body)
@@ -122,7 +146,7 @@ func (o *OxfordDictionaryConfig) Command() (Command, Command, error) {
 		}
 
 		return sink(sender, service.Message{
-			Title:       "Translation: " + msg[0].(string),
+			Title:       "Translation: " + word,
 			Description: val,
 			URL:         "https://languages.oup.com/",
 		})

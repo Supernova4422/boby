@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/BKrajancic/boby/m/v2/src/service"
@@ -60,20 +61,19 @@ func (r RateLimitConfig) timeRemaining(now int64, history []int64) time.Duration
 // GetRateLimitedCommand wraps around a command to make it rate limited.
 // If SecondsPerInterval and TimesPerInterval are both 0, this function returns
 // the given command.
-//
-// TODO: This function is not thread safe, calling it twice from two threads will get two
-// versions of history, then writing the new history will only include on message. This is
-// ignored for now since it hasn't been an issue yet.
 func (r RateLimitConfig) GetRateLimitedCommand(command Command) Command {
 	if r.SecondsPerInterval == 0 && r.TimesPerInterval == 0 {
 		return command
 	}
 
+	var mu sync.Mutex
 	rateLimitedCommand := command
 	rateLimitedCommand.Exec = func(sender service.Conversation, user service.User, msg []interface{}, storage *storage.Storage, sink func(service.Conversation, service.Message) error) error {
+		mu.Lock()
 		now, history := r.GetRateLimitHistory(storage, user)
 		if r.rateLimited(now, history) {
 			remaining := r.timeRemaining(now, history)
+			mu.Unlock()
 			remainingAsString := r.timeRemainingToString(remaining) + " remaining"
 			return sink(
 				sender,
@@ -85,6 +85,7 @@ func (r RateLimitConfig) GetRateLimitedCommand(command Command) Command {
 		}
 
 		err := r.SetRateLimitHistory(append(history, now), storage, user)
+		mu.Unlock()
 		if err != nil {
 			return err
 		}
@@ -174,10 +175,6 @@ func (r RateLimitConfig) GetRateLimitHistory(storage *storage.Storage, user serv
 
 	now = time.Now().Unix()
 	history = r.cleanHistory(now, history)
-	err := r.SetRateLimitHistory(history, storage, user)
-	if err != nil {
-		panic(err)
-	}
 
 	return now, history
 }

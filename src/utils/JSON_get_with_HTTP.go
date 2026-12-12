@@ -3,15 +3,20 @@
 package utils
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 )
 
 // JSONGetWithHTTP retrieves a JSON from a URL.
 func JSONGetWithHTTP(url string) (out io.ReadCloser, err error) {
-	resp, err := http.Get(url)
-	if err == nil {
-		out = resp.Body
+	resp, err := httpClient.Get(url)
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("unexpected HTTP status %d for %s", resp.StatusCode, url)
+	}
+	return resp.Body, nil
 }

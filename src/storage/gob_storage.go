@@ -3,7 +3,10 @@ package storage
 import (
 	"bytes"
 	"encoding/gob"
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/BKrajancic/boby/m/v2/src/service"
@@ -13,7 +16,38 @@ import (
 type GobStorage struct {
 	TempStorage TempStorage
 	writer      TruncatableWriter
+	filePath    string
 	mutex       *sync.Mutex // Lock when calling any public function.
+}
+
+// LoadFromFile loads GobStorage from path, creating it atomically if it does not exist.
+// Subsequent saves use atomic temp-file + rename writes so crashes cannot truncate the file.
+func LoadFromFile(filePath string) (*GobStorage, error) {
+	file, err := os.Open(filePath)
+	if errors.Is(err, os.ErrNotExist) {
+		gs := &GobStorage{
+			TempStorage: GetTempStorage(),
+			filePath:    filePath,
+			mutex:       &sync.Mutex{},
+		}
+		if saveErr := gs.SaveToFile(); saveErr != nil {
+			return nil, saveErr
+		}
+		return gs, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+
+	var gs GobStorage
+	if err := gob.NewDecoder(file).Decode(&gs); err != nil {
+		return nil, err
+	}
+	gs.mutex = &sync.Mutex{}
+	gs.TempStorage.mutex = &sync.Mutex{}
+	gs.filePath = filePath
+	return &gs, nil
 }
 
 // LoadFromBuffer will load a Gob from a buffer.
@@ -44,6 +78,10 @@ func (g *GobStorage) SaveToFile() error {
 		return err
 	}
 
+	if g.filePath != "" {
+		return atomicWriteFile(g.filePath, buffer.Bytes())
+	}
+
 	if err := g.writer.Truncate(0); err != nil {
 		return err
 	}
@@ -57,6 +95,41 @@ func (g *GobStorage) SaveToFile() error {
 	}
 
 	return g.writer.Sync()
+}
+
+func atomicWriteFile(destPath string, data []byte) error {
+	dir := filepath.Dir(destPath)
+	tmp, err := os.CreateTemp(dir, ".storage-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, destPath); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 // GetGuildValue retrieves the value for key, for a Guild.

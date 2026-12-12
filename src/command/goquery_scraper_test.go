@@ -547,8 +547,8 @@ func TestGoQueryScraperWithOneCapture(t *testing.T) {
 		t.Errorf("Title was different!")
 	}
 
-	if !strings.HasPrefix(resultMessage.Description, "Heading Two") {
-		t.Errorf("Message was different!")
+	if resultMessage.Description != "Heading Two" && resultMessage.Description != "2nd Heading Two" {
+		t.Errorf("Message was different! got %q", resultMessage.Description)
 	}
 
 	if resultConversation != testConversation {
