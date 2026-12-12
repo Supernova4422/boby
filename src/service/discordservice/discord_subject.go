@@ -28,58 +28,23 @@ func (d *DiscordSubject) SetStorage(storage *storage.Storage) {
 	d.storage = storage
 }
 
-// updateGuildCommandsForAll adds this bot's slash commands to each of the bot's connected guilds.
-func (d *DiscordSubject) updateGuildCommandsForAll() {
-	for _, guild := range d.discord.State.Guilds {
-		d.updateGuildCommands(guild.ID)
-	}
-}
-
-// updateGuildCommands will add the bot's commands as slash commands for a guild.
-// If no guildID is provided, the slash commands are registered globally.
-func (d *DiscordSubject) updateGuildCommands(guildID string) {
+// syncGlobalCommands registers the bot's current commands globally via bulk overwrite.
+func (d *DiscordSubject) syncGlobalCommands() error {
 	appID := d.discord.State.User.ID
-	cmds, err := d.discord.ApplicationCommands(appID, guildID)
-	if err != nil {
-		log.Printf("Error with slash commands: %s", err)
-	}
+	appCmds := make([]*discordgo.ApplicationCommand, 0, len(d.observers))
 	for _, cmd := range d.observers {
-		command := commandToApplicationCommand(cmd)
-		found := false
-		for _, existingCmd := range cmds {
-			if existingCmd.Name == cmd.Trigger {
-				_, err := d.discord.ApplicationCommandEdit(
-					existingCmd.ApplicationID,
-					guildID,
-					existingCmd.ID,
-					&command,
-				)
-				if err == nil {
-					found = true
-					break
-				} else {
-					log.Printf("Error with slash command for guild '%s': %s", guildID, err)
-				}
-			}
-		}
-
-		if !found {
-			_, err := d.discord.ApplicationCommandCreate(appID, guildID, &command)
-			if err != nil {
-				log.Printf("Error with slash command for guild '%s': %s", guildID, err)
-			}
-		}
+		c := commandToApplicationCommand(cmd)
+		appCmds = append(appCmds, &c)
 	}
-}
-
-// guildCreate executes upon joining a guild.
-func (d *DiscordSubject) guildCreate(s *discordgo.Session, event *discordgo.GuildCreate) {
-	d.updateGuildCommands(event.ID)
+	if _, err := d.discord.ApplicationCommandBulkOverwrite(appID, "", appCmds); err != nil {
+		log.Printf("Error syncing global slash commands: %v", err)
+		return err
+	}
+	return nil
 }
 
 // Load prepares this object for usage.
 func (d *DiscordSubject) Load() error {
-	d.discord.AddHandler(d.guildCreate)
 	d.discord.AddHandler(d.onSlashCommand)
 
 	d.Register(
@@ -90,33 +55,15 @@ func (d *DiscordSubject) Load() error {
 		},
 	)
 
-	d.updateGuildCommandsForAll()
-	d.updateGuildCommands("") // Global slash commands.
-	return nil
+	return d.syncGlobalCommands()
 }
 
-// UnloadUselessCommands will unload slash commands that aren't present in the bot currently.
+// UnloadUselessCommands removes any legacy per-guild slash commands so global commands are not duplicated.
 func (d *DiscordSubject) UnloadUselessCommands() {
 	appID := d.discord.State.User.ID
-	cmds, err := d.discord.ApplicationCommands(appID, "")
-	if err != nil {
-		log.Fatalf("Error when retrieving application commands: %s", err)
-	}
-
-	for _, cmd := range cmds {
-		found := false
-		for _, observer := range d.observers {
-			found = observer.Trigger == cmd.Name
-			if found {
-				break
-			}
-		}
-
-		if !found {
-			err := d.discord.ApplicationCommandDelete(cmd.ApplicationID, "", cmd.ID)
-			if err != nil {
-				log.Fatalf("Error when deleting application command. %s", err)
-			}
+	for _, guild := range d.discord.State.Guilds {
+		if _, err := d.discord.ApplicationCommandBulkOverwrite(appID, guild.ID, []*discordgo.ApplicationCommand{}); err != nil {
+			log.Printf("Error clearing legacy guild slash commands for guild '%s': %v", guild.ID, err)
 		}
 	}
 }
@@ -176,23 +123,48 @@ func (d *DiscordSubject) messageUpdate(s *discordgo.Session, m *discordgo.Messag
 }
 
 func (d *DiscordSubject) messageCreate(s *discordgo.Session, m *discordgo.MessageCreate) {
-	if m.MessageReference != nil {
-		msg, err := s.ChannelMessage(m.MessageReference.ChannelID, m.MessageReference.MessageID)
-		if err == nil {
-			m.Content = strings.Join([]string{m.Content, msg.Content}, " ")
-		}
-	}
 	d.onMessage(s, m.Message)
 }
 
+func interactionUser(i *discordgo.InteractionCreate) *discordgo.User {
+	if i == nil {
+		return nil
+	}
+	if i.User != nil {
+		return i.User
+	}
+	if i.Member != nil {
+		return i.Member.User
+	}
+	return nil
+}
+
+func interactionUsername(i *discordgo.InteractionCreate) string {
+	if u := interactionUser(i); u != nil {
+		return u.Username
+	}
+	return "unknown"
+}
+
+func formatOptionValue(opt *discordgo.ApplicationCommandInteractionDataOption) string {
+	if opt == nil {
+		return ""
+	}
+	return fmt.Sprint(opt.Value)
+}
+
 func (d *DiscordSubject) onSlashCommand(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	if i == nil || i.Type != discordgo.InteractionApplicationCommand {
+		return
+	}
+
 	memberRoles := []string{}
 	if i.Member != nil {
 		memberRoles = i.Member.Roles
 	}
-	discordUser := i.User
+	discordUser := interactionUser(i)
 	if discordUser == nil {
-		discordUser = i.Member.User
+		return
 	}
 
 	conversation := service.Conversation{
@@ -206,19 +178,18 @@ func (d *DiscordSubject) onSlashCommand(s *discordgo.Session, i *discordgo.Inter
 		Name:      discordUser.ID,
 		ServiceID: d.ID(),
 	}
-	nick := ""
-	if i.Member == nil {
-		nick = i.User.Username
-	} else {
+	nick := discordUser.Username
+	if i.Member != nil && i.Member.Nick != "" {
 		nick = i.Member.Nick
 	}
 
-	target := i.ApplicationCommandData().Name
+	cmdData := i.ApplicationCommandData()
+	target := cmdData.Name
 	footerText := "Requested by " + nick + ": /" + target
 	input := []interface{}{}
-	for _, val := range i.ApplicationCommandData().Options {
+	for _, val := range cmdData.Options {
 		input = append(input, val.Value)
-		footerText += " " + val.StringValue()
+		footerText += " " + formatOptionValue(val)
 	}
 
 	embeds := &([]*discordgo.MessageEmbed{})
@@ -313,8 +284,40 @@ func (d *DiscordSubject) SendImage(image image.Image, channelID string, s *disco
 }
 
 func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
-	if m.Author == nil || m.Author.ID == s.State.User.ID {
+	if m == nil || m.Author == nil || (s.State != nil && s.State.User != nil && m.Author.ID == s.State.User.ID) {
 		return
+	}
+
+	inputSplit := strings.Split(m.Content, " ")
+	target := inputSplit[0]
+
+	guild := service.Guild{
+		ServiceID: d.ID(),
+		GuildID:   m.GuildID,
+	}
+	prefix, ok := (*d.storage).GetGuildValue(guild, "prefix")
+	if !ok {
+		d.handleMessageError(m, "guild prefix was not found, nor was a default, exiting", nil)
+		return
+	}
+
+	matchedIndices := make([]int, 0, 1)
+	for j := range d.observers {
+		trigger := fmt.Sprintf("%s%s", prefix, d.observers[j].Trigger)
+		if trigger == target {
+			matchedIndices = append(matchedIndices, j)
+		}
+	}
+	if len(matchedIndices) == 0 {
+		return
+	}
+
+	if m.MessageReference != nil && m.MessageReference.ChannelID != "" && m.MessageReference.MessageID != "" {
+		msg, err := s.ChannelMessage(m.MessageReference.ChannelID, m.MessageReference.MessageID)
+		if err == nil && msg.Content != "" {
+			m.Content = strings.Join([]string{m.Content, msg.Content}, " ")
+			inputSplit = strings.Split(m.Content, " ")
+		}
 	}
 
 	memberRoles := []string{}
@@ -335,33 +338,7 @@ func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
 	}
 
 	sink := func(destination service.Conversation, msg service.Message) error {
-		fields := make([]*discordgo.MessageEmbedField, 0)
-		for _, field := range msg.Fields {
-			value := field.Value
-			if field.URL != "" {
-				value += fmt.Sprintf("\nRead more at: %s", field.URL)
-			}
-			fields = append(
-				fields,
-				&discordgo.MessageEmbedField{
-					Name:   field.Field,
-					Value:  value,
-					Inline: field.Inline,
-				})
-		}
-
-		desc := msg.Description
-		if msg.URL != "" {
-			desc += fmt.Sprintf("\nRead more at: %s", msg.URL)
-		}
-
-		embed := discordgo.MessageEmbed{
-			URL:         msg.URL,
-			Title:       msg.Title,
-			Description: desc,
-			Fields:      fields,
-		}
-
+		embed := MsgToEmbed(msg)
 		embed.Footer = &discordgo.MessageEmbedFooter{
 			Text: "Requested by " + m.Author.Username + ": " + m.Content,
 		}
@@ -371,6 +348,7 @@ func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
 			if err != nil {
 				d.handleMessageError(m, "error when sending image", err)
 			}
+			return nil
 		}
 
 		_, err := d.discord.ChannelMessageSendEmbed(destination.ConversationID, &embed)
@@ -381,34 +359,22 @@ func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
 		return nil
 	}
 
-	inputSplit := strings.Split(m.Content, " ")
-	target := inputSplit[0]
+	for _, j := range matchedIndices {
+		parsers := parserDiscord()
+		parameters := []string{}
+		for _, parameter := range d.observers[j].Parameters {
+			parameters = append(parameters, parameter.Type)
+		}
 
-	prefix, ok := (*d.storage).GetGuildValue(conversation.Guild(), "prefix")
-	if !ok {
-		d.handleMessageError(m, "guild prefix was not found, nor was a default, exiting", nil)
-		return
-	}
+		input, err := service.ParseInput(parsers, inputSplit[1:], parameters)
+		if err != nil {
+			d.handleMessageError(m, "error when parsing input", err)
+			continue
+		}
 
-	for j := range d.observers {
-		trigger := fmt.Sprintf("%s%s", prefix, d.observers[j].Trigger)
-		if trigger == target {
-			parsers := parserDiscord()
-			parameters := []string{}
-			for _, parameter := range d.observers[j].Parameters {
-				parameters = append(parameters, parameter.Type)
-			}
-
-			input, err := service.ParseInput(parsers, inputSplit[1:], parameters)
-			if err != nil {
-				d.handleMessageError(m, "error when parsing input", err)
-				continue
-			}
-
-			err = d.observers[j].Exec(conversation, user, input, d.storage, sink)
-			if err != nil {
-				d.handleMessageError(m, "error when executing command", err)
-			}
+		err = d.observers[j].Exec(conversation, user, input, d.storage, sink)
+		if err != nil {
+			d.handleMessageError(m, "error when executing command", err)
 		}
 	}
 }
@@ -416,7 +382,16 @@ func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
 func parserDiscord() service.Parser {
 	parser := service.ParserBasic()
 	snipID := func(input string) (interface{}, error) {
-		return input[3 : len(input)-1], nil
+		if len(input) < 5 || !strings.HasPrefix(input, "<@") || !strings.HasSuffix(input, ">") {
+			return nil, fmt.Errorf("invalid mention: %q", input)
+		}
+		trimmed := strings.TrimSuffix(strings.TrimPrefix(input, "<@"), ">")
+		trimmed = strings.TrimPrefix(trimmed, "!")
+		trimmed = strings.TrimPrefix(trimmed, "&")
+		if trimmed == "" {
+			return nil, fmt.Errorf("invalid mention: %q", input)
+		}
+		return trimmed, nil
 	}
 	parser["user"] = snipID
 	parser["role"] = snipID
@@ -428,37 +403,47 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 		return true
 	}
 
-	guild := service.Guild{
-		ServiceID: d.ID(),
-		GuildID:   "",
+	var discordGuild *discordgo.Guild
+	if s != nil && s.State != nil {
+		if g, err := s.State.Guild(guildID); err == nil {
+			discordGuild = g
+		}
 	}
-
-	discordGuild, err := s.Guild(guildID)
-	if err == nil && discordGuild.OwnerID == authorID {
+	if discordGuild == nil && s != nil {
+		if g, err := s.Guild(guildID); err == nil {
+			discordGuild = g
+		}
+	}
+	if discordGuild != nil && discordGuild.OwnerID == authorID {
 		return true
 	}
 
-	guild.GuildID = guildID
+	guild := service.Guild{
+		ServiceID: d.ID(),
+		GuildID:   guildID,
+	}
 	userID := fmt.Sprintf("<@!%s>", authorID)
 	if (*d.storage).IsAdmin(guild, userID) {
 		return true
 	}
 
 	for _, role := range roles {
-		for _, guildRole := range discordGuild.Roles {
-			if role != guildRole.ID {
-				continue
-			}
+		if discordGuild != nil {
+			for _, guildRole := range discordGuild.Roles {
+				if role != guildRole.ID {
+					continue
+				}
 
-			adminPermissions := []int64{
-				discordgo.PermissionAdministrator,
-				discordgo.PermissionManageGuild,
-				discordgo.PermissionManageWebhooks,
-			}
+				adminPermissions := []int64{
+					discordgo.PermissionAdministrator,
+					discordgo.PermissionManageGuild,
+					discordgo.PermissionManageWebhooks,
+				}
 
-			for _, permission := range adminPermissions {
-				if (guildRole.Permissions & permission) == permission {
-					return true
+				for _, permission := range adminPermissions {
+					if (guildRole.Permissions & permission) == permission {
+						return true
+					}
 				}
 			}
 		}
@@ -521,12 +506,16 @@ func (d *DiscordSubject) handleMessageError(m *discordgo.Message, event string, 
 }
 
 func (d *DiscordSubject) handleInteractionError(i *discordgo.InteractionCreate, event string, err error) {
-	inputAsString := i.ApplicationCommandData().Name
-	for _, val := range i.ApplicationCommandData().Options {
-		inputAsString = fmt.Sprintf("%s %s", inputAsString, val.StringValue())
+	inputAsString := ""
+	if i != nil && i.Type == discordgo.InteractionApplicationCommand {
+		cmdData := i.ApplicationCommandData()
+		inputAsString = cmdData.Name
+		for _, val := range cmdData.Options {
+			inputAsString = fmt.Sprintf("%s %s", inputAsString, formatOptionValue(val))
+		}
 	}
 
-	d.handleError(i.Member.User.Username, inputAsString, event, err)
+	d.handleError(interactionUsername(i), inputAsString, event, err)
 }
 
 func (d *DiscordSubject) handleError(username string, fullMessage string, event string, err error) {
