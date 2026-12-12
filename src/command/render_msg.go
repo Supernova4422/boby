@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"html"
 	"image"
@@ -10,17 +11,32 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/BKrajancic/boby/m/v2/src/service"
 	"github.com/BKrajancic/boby/m/v2/src/storage"
 	"github.com/forPelevin/gomoji"
 )
 
+const (
+	maxRenderInputRunes = 500
+	renderTimeout       = 15 * time.Second
+)
+
+var renderSem = make(chan struct{}, 2)
+
 // Use inkscape to render text as an image.
 func renderText(input string) (io.Reader, error) {
+	renderSem <- struct{}{}
+	defer func() { <-renderSem }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), renderTimeout)
+	defer cancel()
+
 	template := `<svg height="500" width="500"><text x="0" y="15">%s</text></svg>`
 	svg := fmt.Sprintf(template, html.EscapeString(input))
-	cmd := exec.Command("/usr/bin/inkscape", "--pipe", "--export-type=png", "--export-background=white", "--export-dpi=300")
+	cmd := exec.CommandContext(ctx, "/usr/bin/inkscape", "--pipe", "--export-type=png", "--export-background=white", "--export-dpi=300")
 	buf := new(bytes.Buffer)
 	cmd.Stdin = strings.NewReader(svg)
 	cmd.Stdout = buf
@@ -29,7 +45,7 @@ func renderText(input string) (io.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return strings.NewReader(buf.String()), nil
+	return bytes.NewReader(buf.Bytes()), nil
 }
 
 // Crop whitespace from the right and bottom of an image.
@@ -80,10 +96,19 @@ func RenderText(sender service.Conversation, user service.User, msg []interface{
 		return nil
 	}
 
-	if gomoji.ContainsEmoji(msg[0].(string)) {
+	text, ok := msg[0].(string)
+	if !ok {
+		return sink(sender, service.Message{Title: "Invalid text input"})
+	}
+	if utf8.RuneCountInString(text) > maxRenderInputRunes {
+		return sink(sender, service.Message{
+			Title: fmt.Sprintf("Text is too long to render (max %d characters)", maxRenderInputRunes),
+		})
+	}
+	if gomoji.ContainsEmoji(text) {
 		return sink(sender, service.Message{Title: "Sorry, emoji can't be rendered"})
 	}
-	png, err := renderText(msg[0].(string))
+	png, err := renderText(text)
 	if err != nil {
 		return err
 	}
@@ -95,9 +120,6 @@ func RenderText(sender service.Conversation, user service.User, msg []interface{
 
 	img = cropImage(img)
 
-	if err != nil {
-		return sink(sender, service.Message{Title: "An error has occured"})
-	}
 	return sink(
 		sender, service.Message{
 			Title: "Rendered text.",
