@@ -6,6 +6,8 @@ services:
     environment:
       - NAME=${NAME}
       - CONFIG_PATH=${CONFIG_PATH}
+      - DISCORD_TOKEN=${DISCORD_TOKEN:-}
+      - DISCORD_ERROR_CHANNEL_IDS=${DISCORD_ERROR_CHANNEL_IDS:-}
 
     volumes:
       - ${CONFIG_PATH}:/config
