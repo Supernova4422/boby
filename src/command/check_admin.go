@@ -1,8 +1,8 @@
 package command
 
 import (
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/storage"
 )
 
 // CheckAdmin will let you know if you're an admin.

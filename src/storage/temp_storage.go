@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
+	"github.com/Supernova4422/boby/src/service"
 )
 
 // AdminKey is the key used in storage to store if someone is an Admin.

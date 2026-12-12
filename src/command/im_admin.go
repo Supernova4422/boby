@@ -1,8 +1,8 @@
 package command
 
 import (
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/storage"
 )
 
 // ImAdmin will let a sender know if they are an admin (CheckAdmin returns true).

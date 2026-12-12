@@ -8,9 +8,9 @@ import (
 	"path"
 	"syscall"
 
-	"github.com/BKrajancic/boby/m/v2/src/config"
-	"github.com/BKrajancic/boby/m/v2/src/service/discordservice"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
+	"github.com/Supernova4422/boby/src/config"
+	"github.com/Supernova4422/boby/src/service/discordservice"
+	"github.com/Supernova4422/boby/src/storage"
 )
 
 func main() {

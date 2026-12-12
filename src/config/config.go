@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BKrajancic/boby/m/v2/src/command"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
-	"github.com/BKrajancic/boby/m/v2/src/utils"
+	"github.com/Supernova4422/boby/src/command"
+	"github.com/Supernova4422/boby/src/storage"
+	"github.com/Supernova4422/boby/src/utils"
 )
 
 const adminConfigFilepath = "admin_config.json"
