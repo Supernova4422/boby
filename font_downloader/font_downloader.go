@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Config is the configuration for the font downloader tool.
@@ -17,19 +20,29 @@ type Config struct {
 	Font  string
 }
 
-func loadConfig() (Config, error) {
-	if len(os.Args[0]) < 2 {
+type webFontsResponse struct {
+	Items []struct {
+		Family string            `json:"family"`
+		Files  map[string]string `json:"files"`
+	} `json:"items"`
+}
+
+var fontHTTPClient = &http.Client{
+	Timeout: 30 * time.Second,
+}
+
+func loadConfigFromArgs(args []string) (Config, error) {
+	if len(args) < 2 {
 		return Config{}, errors.New("path to key file must be given as an argument")
 	}
 
-	content, err := os.ReadFile(os.Args[1])
+	content, err := os.ReadFile(args[1])
 	if err != nil {
 		return Config{}, err
 	}
 
 	var config Config
-	err = json.Unmarshal(content, &config)
-	if err != nil {
+	if err := json.Unmarshal(content, &config); err != nil {
 		return Config{}, err
 	}
 
@@ -45,95 +58,84 @@ func GetAllWithSubstr(token string, substr string) error {
 	}
 
 	saveDir := filepath.Join(homeDir, ".fonts", "opentype", substr)
-	_, err = os.Stat(saveDir)
-	if os.IsNotExist(err) {
-		err := os.MkdirAll(saveDir, os.ModePerm)
-		if err != nil {
-			return err
-		}
+	if err := os.MkdirAll(saveDir, 0o755); err != nil {
+		return err
 	}
 
-	url := "https://www.googleapis.com/webfonts/v1/webfonts?key=" + string(token)
-	content, err := urlToString(url)
+	apiURL := "https://www.googleapis.com/webfonts/v1/webfonts?key=" + url.QueryEscape(token)
+	content, err := urlToString(apiURL)
 	if err != nil {
 		return err
 	}
 
-	var dict map[string]interface{}
-	if err := json.Unmarshal([]byte(content), &dict); err != nil {
+	var response webFontsResponse
+	if err := json.Unmarshal([]byte(content), &response); err != nil {
 		return err
 	}
 
-	entries := dict["items"].([]interface{})
-	for _, entry := range entries {
-		font := entry.(map[string]interface{})
-		family := font["family"].(string)
-		if !strings.Contains(strings.ToLower(family), strings.ToLower(substr+" ")) {
+	for _, font := range response.Items {
+		if !strings.Contains(strings.ToLower(font.Family), strings.ToLower(substr+" ")) {
 			continue
 		}
-		downloads := font["files"].(map[string]interface{})
-		downloadURL, contains := downloads["regular"]
-		if !contains {
-			return errors.New("regular version of font not found")
+		downloadURL, contains := font.Files["regular"]
+		if !contains || downloadURL == "" {
+			return fmt.Errorf("regular version of font %q not found", font.Family)
 		}
 
-		filepath := filepath.Join(saveDir, family+".ttf")
-		err := downloadFile(filepath, downloadURL.(string))
-		if err != nil {
+		destPath := filepath.Join(saveDir, font.Family+".ttf")
+		if err := downloadFile(destPath, downloadURL); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func urlToString(url string) (string, error) {
-	var client http.Client
-	resp, err := client.Get(url)
+func urlToString(targetURL string) (string, error) {
+	resp, err := fontHTTPClient.Get(targetURL)
 	if err != nil {
-		log.Fatal(err)
+		return "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode == http.StatusOK {
-		bodyBytes, err := io.ReadAll(resp.Body)
-		if err != nil {
-			log.Fatal(err)
-		}
-		bodyString := string(bodyBytes)
-		return bodyString, nil
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("unexpected HTTP status %d", resp.StatusCode)
 	}
 
-	return "", errors.New("error")
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	return string(bodyBytes), nil
 }
 
-func downloadFile(filepath string, url string) error {
-	// Get the data
-	resp, err := http.Get(url)
+func downloadFile(destPath string, targetURL string) error {
+	resp, err := fontHTTPClient.Get(targetURL)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	// Create the file
-	out, err := os.Create(filepath)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected HTTP status %d downloading %s", resp.StatusCode, targetURL)
+	}
+
+	out, err := os.Create(destPath)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = out.Close() }()
 
-	// Write the body to file
 	_, err = io.Copy(out, resp.Body)
 	return err
 }
 
 func main() {
-	config, err := loadConfig()
+	config, err := loadConfigFromArgs(os.Args)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	err = GetAllWithSubstr(config.Token, config.Font)
-	if err != nil {
+	if err := GetAllWithSubstr(config.Token, config.Font); err != nil {
 		log.Fatal(err)
 	}
 }
