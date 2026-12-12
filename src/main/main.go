@@ -81,7 +81,7 @@ func main() {
 
 	// Trace Discord service startup
 	_, discordSpan := tracer.Start(ctx, "StartDiscordService")
-	discordConfig := path.Join(folder, "config.json")
+	discordConfig := resolveDiscordConfigPath(folder)
 	discordSubject, _, discord, err := discordservice.NewDiscords(discordConfig)
 	discordSpan.End()
 	if err != nil {
@@ -119,6 +119,21 @@ func main() {
 	sc := make(chan os.Signal, 1)
 	signal.Notify(sc, syscall.SIGINT, syscall.SIGTERM, os.Interrupt, syscall.SIGTERM)
 	<-sc
+}
+
+// resolveDiscordConfigPath prefers bot_config.json (which avoids colliding with
+// Home Assistant Supervisor's config.json add-on metadata scanner) and falls back
+// to legacy config.json when present.
+func resolveDiscordConfigPath(folder string) string {
+	preferred := path.Join(folder, "bot_config.json")
+	if _, err := os.Stat(preferred); err == nil {
+		return preferred
+	}
+	legacy := path.Join(folder, "config.json")
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return preferred
 }
 
 // loadGobStorage loads a file used for storage.
