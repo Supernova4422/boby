@@ -152,8 +152,12 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	fields := make([]service.MessageField, 0)
 	msgURL := g.URL
 
-	for _, word := range msg {
-		msgURL = fmt.Sprintf(msgURL, url.PathEscape(word.(string)))
+	if len(msg) > 0 {
+		escaped := make([]interface{}, len(msg))
+		for i, word := range msg {
+			escaped[i] = url.PathEscape(fmt.Sprint(word))
+		}
+		msgURL = fmt.Sprintf(msgURL, escaped...)
 	}
 
 	redirect, htmlReader, err := htmlGetter(msgURL)
@@ -185,7 +189,7 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	if doc.Text() == "" {
 		captures := []string{}
 		for _, item := range msg {
-			captures = append(captures, item.(string))
+			captures = append(captures, fmt.Sprint(item))
 		}
 
 		return sink(
