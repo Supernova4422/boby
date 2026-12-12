@@ -3,8 +3,8 @@ package command
 import (
 	"fmt"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/storage"
 )
 
 // PrefixKey is the key used in storage when storing a prefix.

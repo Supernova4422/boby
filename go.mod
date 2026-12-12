@@ -1,4 +1,4 @@
-module github.com/BKrajancic/boby/m/v2
+module github.com/Supernova4422/boby
 
 go 1.27.5
 

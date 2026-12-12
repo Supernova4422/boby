@@ -10,10 +10,10 @@ import (
 	"math"
 	"net/url"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/storage"
-	"github.com/BKrajancic/boby/m/v2/src/utils"
 	"github.com/PuerkitoBio/goquery"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/storage"
+	"github.com/Supernova4422/boby/src/utils"
 )
 
 // GoQueryScraperConfig can be turned into a scraper that uses GoQuery.

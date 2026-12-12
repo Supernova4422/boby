@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
+	"github.com/Supernova4422/boby/src/service"
 )
 
 func TestGobLoadFromFileAtomicPersistence(t *testing.T) {

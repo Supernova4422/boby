@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/service/demoservice"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/service/demoservice"
 )
 
 func TestJSONSenderNonStringValuesDoNotPanic(t *testing.T) {

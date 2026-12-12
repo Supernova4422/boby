@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BKrajancic/boby/m/v2/src/service"
-	"github.com/BKrajancic/boby/m/v2/src/service/demoservice"
+	"github.com/Supernova4422/boby/src/service"
+	"github.com/Supernova4422/boby/src/service/demoservice"
 )
 
 // Heartbeat sends a message every now and again using parameter route.
