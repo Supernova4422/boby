@@ -147,6 +147,44 @@ func (t *TempStorage) SetUserValue(user service.User, key string, val interface{
 	return nil
 }
 
+func (t *TempStorage) getGuildValueLocked(guild service.Guild, key string) (interface{}, bool) {
+	serviceMap, ok := t.GuildValues[guild.ServiceID]
+	if !ok {
+		val, ok := t.DefaultGuildValues[key]
+		return val, ok
+	}
+
+	keyMap, ok := serviceMap[guild.GuildID]
+	if !ok {
+		val, ok := t.DefaultGuildValues[key]
+		return val, ok
+	}
+
+	val, ok := keyMap[key]
+	if !ok {
+		val, ok := t.DefaultGuildValues[key]
+		return val, ok
+	}
+
+	return val, ok
+}
+
+func (t *TempStorage) setGuildValueLocked(guild service.Guild, key string, val interface{}) {
+	if t.GuildValues == nil {
+		t.GuildValues = make(map[string]map[string]map[string]interface{})
+	}
+
+	if t.GuildValues[guild.ServiceID] == nil {
+		t.GuildValues[guild.ServiceID] = make(map[string]map[string]interface{})
+	}
+
+	if t.GuildValues[guild.ServiceID][guild.GuildID] == nil {
+		t.GuildValues[guild.ServiceID][guild.GuildID] = make(map[string]interface{})
+	}
+
+	t.GuildValues[guild.ServiceID][guild.GuildID][key] = val
+}
+
 // IsAdmin returns true if ID is an admin.
 func (t *TempStorage) IsAdmin(guild service.Guild, ID string) bool {
 	if val, ok := t.GetGuildValue(guild, AdminKey); ok {
@@ -163,22 +201,34 @@ func (t *TempStorage) IsAdmin(guild service.Guild, ID string) bool {
 
 // SetAdmin sets a userID as an admin for a guild.
 func (t *TempStorage) SetAdmin(guild service.Guild, ID string) error {
-	if val, ok := t.GetGuildValue(guild, AdminKey); ok {
-		currentAdmins, ok := val.([]string)
-		if ok {
-			return t.SetGuildValue(guild, AdminKey, append(currentAdmins, ID))
-		}
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
 
-		return fmt.Errorf("error encountered for guild %s and ID %s", guild, ID)
+	if val, ok := t.getGuildValueLocked(guild, AdminKey); ok {
+		currentAdmins, ok := val.([]string)
+		if !ok {
+			return fmt.Errorf("error encountered for guild %s and ID %s", guild, ID)
+		}
+		for _, adminID := range currentAdmins {
+			if adminID == ID {
+				return nil
+			}
+		}
+		t.setGuildValueLocked(guild, AdminKey, append(currentAdmins, ID))
+		return nil
 	}
 
-	return t.SetGuildValue(guild, AdminKey, []string{ID})
+	t.setGuildValueLocked(guild, AdminKey, []string{ID})
+	return nil
 }
 
 // UnsetAdmin removes userID as an admin for a guild.
 func (t *TempStorage) UnsetAdmin(guild service.Guild, ID string) error {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+
 	newAdmins := []string{}
-	if val, ok := t.GetGuildValue(guild, AdminKey); ok {
+	if val, ok := t.getGuildValueLocked(guild, AdminKey); ok {
 		currentAdmins, ok := val.([]string)
 		if !ok {
 			panic(ok)
@@ -189,11 +239,7 @@ func (t *TempStorage) UnsetAdmin(guild service.Guild, ID string) error {
 			}
 		}
 	}
-	err := t.SetGuildValue(guild, AdminKey, newAdmins)
-	if err != nil {
-		panic(err)
-	}
-
+	t.setGuildValueLocked(guild, AdminKey, newAdmins)
 	return nil
 }
 
