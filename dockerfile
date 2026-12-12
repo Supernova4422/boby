@@ -1,25 +1,35 @@
-FROM golang:1.23-alpine
+FROM golang:1.27-alpine AS builder
 
+WORKDIR /src
 
-ARG binary_filename=bot
-ARG project_path=/src/${binary_filename}
+COPY go.mod go.sum ./
+RUN go mod download
 
-COPY . ${project_path}
-WORKDIR ${project_path}
+COPY src ./src
+COPY font_downloader ./font_downloader
 
-RUN go build -o ./font_download font_downloader/font_downloader.go
-RUN ./font_download font_downloader/config.json
+RUN CGO_ENABLED=0 go build -trimpath -o /out/boby ./src/main
 
-RUN go get -d -v ./...
-RUN go install -v ./...
+RUN mkdir -p /out/fonts && \
+    if [ -f font_downloader/config.json ]; then \
+        go build -o /tmp/font_download ./font_downloader && \
+        /tmp/font_download font_downloader/config.json && \
+        if [ -d /root/.fonts ]; then cp -r /root/.fonts/. /out/fonts/; fi; \
+    fi
 
-ARG binary_dir=${project_path}/src/main
-ENV binary_filepath ${binary_dir}/${binary_filename}
+FROM alpine:3.25
 
-RUN go build -o ${binary_filepath} ${binary_dir}
+RUN apk add --no-cache ca-certificates inkscape && \
+    addgroup -S -g 1000 boby && \
+    adduser -S -u 1000 -G boby boby && \
+    mkdir -p /home/boby/.fonts /config && \
+    chown -R boby:boby /home/boby /config
 
-RUN apk update
-RUN apk add inkscape
+COPY --from=builder /out/boby /usr/local/bin/boby
+COPY --from=builder --chown=boby:boby /out/fonts /home/boby/.fonts
 
+USER boby
+WORKDIR /home/boby
 
-CMD $binary_filepath /config
+ENTRYPOINT ["/usr/local/bin/boby"]
+CMD ["/config"]

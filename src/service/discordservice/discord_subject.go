@@ -79,7 +79,7 @@ func (d *DiscordSubject) updateGuildCommands(guildID string) {
 
 // guildCreate executes upon joining a guild.
 func (d *DiscordSubject) guildCreate(s *discordgo.Session, event *discordgo.GuildCreate) {
-	d.updateGuildCommands(event.Guild.ID)
+	d.updateGuildCommands(event.ID)
 }
 
 // Load prepares this object for usage.
@@ -171,7 +171,9 @@ func (*DiscordSubject) ID() string {
 
 // Close will safely close all objects that are managed by this object.
 func (d *DiscordSubject) Close() {
-	d.discord.Close()
+	if err := d.discord.Close(); err != nil {
+		log.Printf("error closing discord session: %v", err)
+	}
 }
 
 func (d *DiscordSubject) messageUpdate(s *discordgo.Session, m *discordgo.MessageUpdate) {
@@ -314,7 +316,7 @@ func (d *DiscordSubject) SendImage(image image.Image, channelID string, s *disco
 	var buffer bytes.Buffer
 	err := png.Encode(&buffer, image)
 	if err != nil {
-		return fmt.Errorf("Error when encoding png: %s", err)
+		return fmt.Errorf("error when encoding png: %s", err)
 	}
 
 	filename := "filename.png"
@@ -337,7 +339,7 @@ func (d *DiscordSubject) SendImage(image image.Image, channelID string, s *disco
 	)
 
 	if err != nil {
-		return fmt.Errorf("Error when sending message with image: %s", err)
+		return fmt.Errorf("error when sending message with image: %s", err)
 	}
 
 	return nil
@@ -498,7 +500,7 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 
 			adminPermissions := []int64{
 				discordgo.PermissionAdministrator,
-				discordgo.PermissionManageServer,
+				discordgo.PermissionManageGuild,
 				discordgo.PermissionManageWebhooks,
 			}
 

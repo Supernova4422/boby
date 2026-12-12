@@ -45,7 +45,7 @@ func getConfig(filepath string) (*DiscordConfig, error) {
 				log.Printf("Unable to create file: %s", filepath)
 				return nil, err
 			}
-			defer file.Close()
+			defer func() { _ = file.Close() }()
 
 			_, err = file.Write(bytes)
 			if err != nil {
