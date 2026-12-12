@@ -23,7 +23,7 @@ const UnsetAdminTrigger = "unsetadmin"
 const IsAdminTrigger = "isadmin"
 
 // Repo is a URL to this project's repository. Useful for showing with help information.
-const Repo = "https://github.com/BKrajancic/boby"
+const Repo = "https://github.com/Supernova4422/boby"
 
 func GetAdminConfigs(reader io.Reader) (AdminConfig, error) {
 	bytes, err := io.ReadAll(reader)

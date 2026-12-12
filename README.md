@@ -1,9 +1,8 @@
-![Build](https://github.com/BKrajancic/boby/workflows/Build/badge.svg)
-![Coverage](https://img.shields.io/badge/Coverage-46.8%25-yellow)
-![Test](https://github.com/BKrajancic/boby/workflows/Test/badge.svg)
-![Lint](https://github.com/BKrajancic/boby/workflows/golangci-lint/badge.svg)
-![Vet](https://github.com/BKrajancic/boby/workflows/Vet/badge.svg)
-[![Go Report Card](https://goreportcard.com/badge/github.com/BKrajancic/boby)](https://goreportcard.com/report/github.com/BKrajancic/boby)
+![Build](https://github.com/Supernova4422/boby/actions/workflows/Build.yml/badge.svg)
+![Test](https://github.com/Supernova4422/boby/actions/workflows/Test.yml/badge.svg)
+![Lint](https://github.com/Supernova4422/boby/actions/workflows/golangci-lint.yml/badge.svg)
+![Vet](https://github.com/Supernova4422/boby/actions/workflows/Vet.yml/badge.svg)
+[![Go Report Card](https://goreportcard.com/badge/github.com/Supernova4422/boby)](https://goreportcard.com/report/github.com/Supernova4422/boby)
 
 # boby
 A configurable and flexible bot that can be used to make a unique bot with! What seperates two bots using this project is nothing more than some configuration files. 
@@ -18,18 +17,18 @@ And more!
 # Getting Started
 To use to this project, the only required software is a working go environment. For installation instructions, see [this page.](https://golang.org/doc/install)
 
-This project includes third party dependencies, so be sure to run `go get -d -v ./..` to install those dependencies.
+This project includes third party dependencies, so be sure to run `go mod download` to install those dependencies.
 
 This repository contains additional scripts and files that can be used to aid testing or running a bot. This includes a python3 script, and dockerfiles (which can be loaded by using the python3 scripts). These aren't essential, but can help with ensuring that your contributions work outside your own environment.
 
 ## Creating Configuration Files
-To understand how to run the bot, first build it using `go build src/main`, then run the program to receive more instructions and examples on how to run the bot.
+To understand how to run the bot, first build it using `go build ./src/main`, then run the program to receive more instructions and examples on how to run the bot.
 
 For properly understanding configuration files, make sure to view the files:
 
-1. [goquery_scraper](https://github.com/BKrajancic/boby/blob/main/src/command/goquery_scraper.go)
-2. [json_sender](https://github.com/BKrajancic/boby/blob/main/src/command/json_sender.go)
-3. [regexp_scraper](https://github.com/BKrajancic/boby/blob/main/src/command/regexp_scraper.go)
+1. [goquery_scraper](https://github.com/Supernova4422/boby/blob/main/src/command/goquery_scraper.go)
+2. [json_sender](https://github.com/Supernova4422/boby/blob/main/src/command/json_sender.go)
+3. [regexp_scraper](https://github.com/Supernova4422/boby/blob/main/src/command/regexp_scraper.go)
 
 Any of these files can be ignored by replacing its contents with `[]`.
 
@@ -43,7 +42,7 @@ A pull request must have the following:
 
 It would be desirable if your commit had the following:
 
-1. golint returns no issues.
+1. `golangci-lint` returns no issues.
 2. Tests coverage includes new and modified code. This repository is aiming for as high code coverage as possible, excluding the folders "service/discordservice" (because this code is  coupled to a 3rd party library, making testing difficult), "utils" and "main" (because they include side effects).  
 
 ## Adding bot to discord

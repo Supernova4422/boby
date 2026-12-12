@@ -5,11 +5,16 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-
-  build:
+  report-card:
+    name: Go Report Card
     runs-on: ubuntu-latest
+
     steps:
-    - name: Go report card
-      uses: creekorful/goreportcard-action@v1.0
+      - name: Go report card
+        uses: creekorful/goreportcard-action@1f35ced8cdac2cba28c9a2f2288a16aacfd507f9 # v1.0

@@ -1,7 +1,12 @@
 config.json
-dockerfile
 src/main/config/**
 .devcontainer/devcontainer.json
 .vscode/launch.json
 src/main/logging.log
+*.log
+*.gob
 .env
+coverage.out
+src/coverage.out
+src/coverage_badge.png
+example/
