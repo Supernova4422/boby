@@ -94,7 +94,7 @@ func scraper(urlTemplate string, webpageCapture *regexp.Regexp, titleTemplate st
 		})
 	}
 
-	defer htmlReader.Close()
+	defer func() { _ = htmlReader.Close() }()
 	body, err := io.ReadAll(htmlReader)
 	if err != nil {
 		return sink(sender, service.Message{Description: "An error occurred when processing the webpage."})

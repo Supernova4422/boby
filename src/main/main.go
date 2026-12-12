@@ -40,7 +40,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("error opening file: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	log.SetOutput(io.MultiWriter(os.Stdout, f))
 
 	exampleDir := "example"

@@ -74,11 +74,12 @@ func (s SelectorCapture) selectorCaptureToString(doc goquery.Document) (string, 
 	// }
 	maxLength--
 
-	var index int = 0
+	index := 0
 	if maxLength > 0 {
-		if s.HandleMultiple == "Random" {
+		switch s.HandleMultiple {
+		case "Random":
 			index = int(rand.Int63n(maxLength))
-		} else if s.HandleMultiple == "Last" {
+		case "Last":
 			index = int(maxLength)
 		}
 	}
@@ -157,7 +158,7 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 
 	redirect, htmlReader, err := htmlGetter(msgURL)
 	if err == nil {
-		defer htmlReader.Close()
+		defer func() { _ = htmlReader.Close() }()
 	} else {
 		return sink(
 			sender,

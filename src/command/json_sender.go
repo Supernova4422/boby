@@ -206,7 +206,7 @@ func (j JSONGetterConfig) jsonGetterFunc(sender service.Conversation, user servi
 	}
 
 	if jsonReader, err := jsonGetter(msgURL); err == nil {
-		defer jsonReader.Close()
+		defer func() { _ = jsonReader.Close() }()
 		if buf, err := io.ReadAll(jsonReader); err == nil {
 			dict := make(map[string]interface{})
 			if err := json.Unmarshal(buf, &dict); err == nil {

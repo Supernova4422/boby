@@ -169,7 +169,7 @@ func (t *TempStorage) SetAdmin(guild service.Guild, ID string) error {
 			return t.SetGuildValue(guild, AdminKey, append(currentAdmins, ID))
 		}
 
-		return fmt.Errorf("Error encountered for guild %s and ID %s", guild, ID)
+		return fmt.Errorf("error encountered for guild %s and ID %s", guild, ID)
 	}
 
 	return t.SetGuildValue(guild, AdminKey, []string{ID})
