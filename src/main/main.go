@@ -2,7 +2,6 @@
 package main
 
 import (
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -15,12 +14,7 @@ import (
 )
 
 func main() {
-	f, err := os.OpenFile("logging.log", os.O_RDWR|os.O_CREATE|os.O_APPEND, 0666)
-	if err != nil {
-		log.Fatalf("error opening file: %v", err)
-	}
-	defer func() { _ = f.Close() }()
-	log.SetOutput(io.MultiWriter(os.Stdout, f))
+	log.SetOutput(os.Stdout)
 
 	exampleDir := "example"
 	if len(os.Args) == 1 {
@@ -28,7 +22,7 @@ func main() {
 	}
 
 	folder := os.Args[1]
-	_, err = os.Stat(folder)
+	_, err := os.Stat(folder)
 	if os.IsNotExist(err) {
 		panic(err)
 	}
@@ -45,9 +39,8 @@ func main() {
 
 	commands, err := config.ConfiguredBot(folder, &storage)
 	if err != nil {
-		err = config.MakeExampleDir(exampleDir)
-		if err != nil {
-			log.Panicf("An error occurred when loading the configuration files, and also when creating an example: %s", err)
+		if exampleErr := config.MakeExampleDir(exampleDir); exampleErr != nil {
+			log.Panicf("An error occurred when loading the configuration files (%s), and also when creating an example: %s", err, exampleErr)
 		}
 		log.Panicf("An error occurred when loading the configuration files: %s", err)
 	}
@@ -85,7 +78,7 @@ func main() {
 	log.Println("bot has loaded")
 
 	sc := make(chan os.Signal, 1)
-	signal.Notify(sc, syscall.SIGINT, syscall.SIGTERM, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sc, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
 	<-sc
 }
 
