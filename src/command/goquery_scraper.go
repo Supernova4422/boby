@@ -72,15 +72,13 @@ func (s SelectorCapture) selectorCaptureToString(doc goquery.Document) (string, 
 	// if maxLength == 0 {
 	// 	return "", fmt.Errorf("There was an error retrieving information from the webpage.")
 	// }
-	maxLength--
-
 	index := 0
-	if maxLength > 0 {
+	if maxLength > 1 {
 		switch s.HandleMultiple {
 		case "Random":
 			index = int(rand.Int63n(maxLength))
 		case "Last":
-			index = int(maxLength)
+			index = int(maxLength - 1)
 		}
 	}
 
@@ -205,14 +203,15 @@ func (g GoQueryScraperConfig) onMessage(sender service.Conversation, user servic
 	title, err1 := g.TitleSelector.selectorCaptureToString(*doc)
 	value, err2 := g.ReplySelector.selectorCaptureToString(*doc)
 	if err1 == nil && err2 == nil && title != "" && value != "" {
+		fieldURL := redirect + g.URLSuffix
 		if g.HideURL {
-			redirect = ""
+			fieldURL = ""
 		}
 
 		fields = append(fields, service.MessageField{
 			Field: title,
 			Value: value,
-			URL:   redirect + g.URLSuffix,
+			URL:   fieldURL,
 		})
 	}
 
