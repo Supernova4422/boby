@@ -2,6 +2,7 @@ package discordservice
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -43,9 +44,12 @@ func (d *DiscordSubject) syncGlobalCommands() error {
 	return nil
 }
 
-// Load prepares this object for usage.
+// Load registers Discord event handlers, opens the gateway session, and syncs slash commands.
+// SetStorage and Register must be called before Load so handlers never observe nil storage or incomplete commands.
 func (d *DiscordSubject) Load() error {
-	d.discord.AddHandler(d.onSlashCommand)
+	if d.storage == nil || *d.storage == nil {
+		return errors.New("storage must be set before calling Load")
+	}
 
 	d.Register(
 		command.Command{
@@ -54,6 +58,18 @@ func (d *DiscordSubject) Load() error {
 			Exec:    d.helpExec,
 		},
 	)
+
+	d.discord.AddHandler(d.messageCreate)
+	d.discord.AddHandler(d.messageUpdate)
+	d.discord.AddHandler(d.onSlashCommand)
+
+	if err := d.discord.Open(); err != nil {
+		return err
+	}
+
+	if err := d.discord.UpdateGameStatus(0, "Bot is reloading..."); err != nil {
+		log.Println("Unable to set the game status", err)
+	}
 
 	return d.syncGlobalCommands()
 }
@@ -284,7 +300,7 @@ func (d *DiscordSubject) SendImage(image image.Image, channelID string, s *disco
 }
 
 func (d *DiscordSubject) onMessage(s *discordgo.Session, m *discordgo.Message) {
-	if m == nil || m.Author == nil || (s.State != nil && s.State.User != nil && m.Author.ID == s.State.User.ID) {
+	if m == nil || m.Author == nil || d.storage == nil || *d.storage == nil || (s != nil && s.State != nil && s.State.User != nil && m.Author.ID == s.State.User.ID) {
 		return
 	}
 
@@ -422,9 +438,10 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 		ServiceID: d.ID(),
 		GuildID:   guildID,
 	}
-	if (*d.storage).IsAdmin(guild, authorID) ||
+	hasStorage := d.storage != nil && *d.storage != nil
+	if hasStorage && ((*d.storage).IsAdmin(guild, authorID) ||
 		(*d.storage).IsAdmin(guild, fmt.Sprintf("<@!%s>", authorID)) ||
-		(*d.storage).IsAdmin(guild, fmt.Sprintf("<@%s>", authorID)) {
+		(*d.storage).IsAdmin(guild, fmt.Sprintf("<@%s>", authorID))) {
 		return true
 	}
 
@@ -449,7 +466,7 @@ func (d *DiscordSubject) isAdmin(s *discordgo.Session, authorID string, guildID 
 			}
 		}
 
-		if (*d.storage).IsAdmin(guild, role) || (*d.storage).IsAdmin(guild, fmt.Sprintf("<@&%s>", role)) {
+		if hasStorage && ((*d.storage).IsAdmin(guild, role) || (*d.storage).IsAdmin(guild, fmt.Sprintf("<@&%s>", role))) {
 			return true
 		}
 	}

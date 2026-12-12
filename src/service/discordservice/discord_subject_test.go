@@ -132,3 +132,28 @@ func TestIsAdminMatchesRawAndLegacyMentionFormats(t *testing.T) {
 		t.Fatalf("expected non-admin user/role to return false")
 	}
 }
+
+func TestLoadRequiresStorage(t *testing.T) {
+	d := &DiscordSubject{}
+	if err := d.Load(); err == nil {
+		t.Fatalf("expected Load to fail when storage is nil")
+	}
+
+	var nilStorage storage.Storage
+	d.SetStorage(&nilStorage)
+	if err := d.Load(); err == nil {
+		t.Fatalf("expected Load to fail when storage interface is nil")
+	}
+}
+
+func TestOnMessageAndIsAdminDoNotPanicWithNilStorage(t *testing.T) {
+	d := &DiscordSubject{}
+	d.onMessage(nil, &discordgo.Message{
+		Author:  &discordgo.User{ID: "user1", Username: "tester"},
+		Content: "!help",
+		GuildID: "g1",
+	})
+	if d.isAdmin(nil, "user1", "g1", []string{"role1"}) {
+		t.Fatalf("expected non-admin when storage and guild are nil")
+	}
+}

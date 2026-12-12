@@ -93,8 +93,9 @@ func getConfig(filepath string) (*DiscordConfig, error) {
 	return &config, nil
 }
 
-// NewDiscords Creates subject and sender service adapters for discord.
-// Discord is loaded using information from a file
+// NewDiscords creates subject and sender service adapters for discord.
+// Discord is configured using information from a file and/or environment variables.
+// Call SetStorage, Register, and then Load to open the gateway session.
 func NewDiscords(filepath string) (*DiscordSubject, *DiscordSender, *discordgo.Session, error) {
 	config, err := getConfig(filepath) // Get token
 	if err != nil {
@@ -106,23 +107,9 @@ func NewDiscords(filepath string) (*DiscordSubject, *DiscordSender, *discordgo.S
 		return nil, nil, nil, err
 	}
 
-	err = discord.Open()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
 	discordSubject := DiscordSubject{
 		discord:                    discord,
 		channelIDsToReportErrorsTo: config.ChannelIDsToReportErrorsTo,
-	}
-
-	// Register the messageCreate func as a callback for MessageCreate events.
-	discord.AddHandler(discordSubject.messageCreate)
-	discord.AddHandler(discordSubject.messageUpdate)
-
-	err = discord.UpdateGameStatus(0, "!help")
-	if err != nil {
-		return nil, nil, nil, err
 	}
 
 	return &discordSubject, &DiscordSender{discord: discord}, discord, nil
