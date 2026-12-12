@@ -1,12 +1,11 @@
 package config
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/json"
-	"io"
 	"log"
 	"os"
-	"path"
+	"path/filepath"
 
 	"github.com/BKrajancic/boby/m/v2/src/command"
 	"github.com/BKrajancic/boby/m/v2/src/storage"
@@ -115,39 +114,24 @@ func MakeExampleDir(dir string) error {
 		},
 	}
 
-	if file, err := os.Create(path.Join(dir, jsonFilepath)); err == nil {
-		if bytes, err := json.MarshalIndent(jsonGetters, "", "    "); err == nil {
-			_, err = file.Write(bytes)
-			if err != nil {
-				return err
-			}
-		} else {
+	if data, err := json.MarshalIndent(jsonGetters, "", "    "); err == nil {
+		if err = os.WriteFile(filepath.Join(dir, jsonFilepath), data, 0o644); err != nil {
 			return err
 		}
 	} else {
 		return err
 	}
 
-	if file, err := os.Create(path.Join(dir, regexpFilepath)); err == nil {
-		if bytes, err := json.MarshalIndent(regexpGetters, "", "    "); err == nil {
-			_, err = file.Write(bytes)
-			if err != nil {
-				return err
-			}
-		} else {
+	if data, err := json.MarshalIndent(regexpGetters, "", "    "); err == nil {
+		if err = os.WriteFile(filepath.Join(dir, regexpFilepath), data, 0o644); err != nil {
 			return err
 		}
 	} else {
 		return err
 	}
 
-	if file, err := os.Create(path.Join(dir, goqueryFilepath)); err == nil {
-		if bytes, err := json.MarshalIndent(goqueryGetters, "", "    "); err == nil {
-			_, err = file.Write(bytes)
-			if err != nil {
-				return err
-			}
-		} else {
+	if data, err := json.MarshalIndent(goqueryGetters, "", "    "); err == nil {
+		if err = os.WriteFile(filepath.Join(dir, goqueryFilepath), data, 0o644); err != nil {
 			return err
 		}
 	} else {
@@ -162,56 +146,51 @@ func MakeExampleDir(dir string) error {
 func ConfiguredBot(configDir string, storage *storage.Storage) ([]command.Command, error) {
 	commands := []command.Command{}
 
-	file, err := os.Open(path.Join(configDir, jsonFilepath))
-	if err != nil {
-		return commands, err
-	}
-
-	bytes, err := io.ReadAll(file)
+	jsonBytes, err := os.ReadFile(filepath.Join(configDir, jsonFilepath))
 	if err != nil {
 		return commands, err
 	}
 
 	// Get JSON getters.
 	var jsonGetters []command.JSONGetterConfig
-	if err = json.Unmarshal(bytes, &jsonGetters); err != nil {
+	if err = json.Unmarshal(jsonBytes, &jsonGetters); err != nil {
 		return commands, err
 	}
 
 	for _, jsonGetter := range jsonGetters {
-		command, err := jsonGetter.Command(utils.JSONGetWithHTTP)
+		cmd, err := jsonGetter.Command(utils.JSONGetWithHTTP)
 		if err != nil {
 			return commands, err
 		}
-		newCommand := jsonGetter.RateLimit.GetRateLimitedCommand(command)
+		newCommand := jsonGetter.RateLimit.GetRateLimitedCommand(cmd)
 		commands = append(commands, newCommand)
 	}
 
 	// Get regex scraper.
-	file, err = os.Open(path.Join(configDir, regexpFilepath))
+	regexpBytes, err := os.ReadFile(filepath.Join(configDir, regexpFilepath))
 	if err != nil {
 		return commands, err
 	}
 
-	regexScraperConfigs, err := command.GetRegexpScraperConfigs(bufio.NewReader(file))
+	regexScraperConfigs, err := command.GetRegexpScraperConfigs(bytes.NewReader(regexpBytes))
 	if err != nil {
 		return commands, err
 	}
 
 	for _, regexScraperConfig := range regexScraperConfigs {
-		command, err := regexScraperConfig.Command()
+		cmd, err := regexScraperConfig.Command()
 		if err != nil {
 			return commands, err
 		}
-		commands = append(commands, command)
+		commands = append(commands, cmd)
 	}
 
-	file, err = os.Open(path.Join(configDir, goqueryFilepath))
+	goqueryBytes, err := os.ReadFile(filepath.Join(configDir, goqueryFilepath))
 	if err != nil {
 		return commands, err
 	}
 
-	goqueryScraperConfigs, err := command.GetGoqueryScraperConfigs(bufio.NewReader(file))
+	goqueryScraperConfigs, err := command.GetGoqueryScraperConfigs(bytes.NewReader(goqueryBytes))
 	if err != nil {
 		return commands, err
 	}
@@ -225,12 +204,12 @@ func ConfiguredBot(configDir string, storage *storage.Storage) ([]command.Comman
 	}
 
 	// Oxford
-	file, err = os.Open(path.Join(configDir, oxfordFilepath))
+	oxfordBytes, err := os.ReadFile(filepath.Join(configDir, oxfordFilepath))
 	if err != nil {
 		return commands, err
 	}
 
-	oxfordConfigs, err := command.GetOxfordConfigs(bufio.NewReader(file))
+	oxfordConfigs, err := command.GetOxfordConfigs(bytes.NewReader(oxfordBytes))
 	if err != nil {
 		return commands, err
 	}
@@ -244,12 +223,12 @@ func ConfiguredBot(configDir string, storage *storage.Storage) ([]command.Comman
 		commands = append(commands, oxfordCommandInfo)
 	}
 
-	file, err = os.Open(path.Join(configDir, adminConfigFilepath))
+	adminBytes, err := os.ReadFile(filepath.Join(configDir, adminConfigFilepath))
 	if err != nil {
 		return commands, err
 	}
 
-	adminConfig, err := command.GetAdminConfigs(bufio.NewReader(file))
+	adminConfig, err := command.GetAdminConfigs(bytes.NewReader(adminBytes))
 	if err != nil {
 		return commands, err
 	}
